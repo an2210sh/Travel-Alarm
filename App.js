@@ -6,8 +6,8 @@ import * as Location from 'expo-location';
 // Baad mein isko tum apne ghar/hostel ke coordinates se replace karke test karna
 const DESTINATION = {
   name: 'New Delhi Railway Station',
-  latitude: 28.6429,
-  longitude: 77.2191,
+  latitude: 26.2462,
+  longitude: 82.0552,
 };
 
 // Kitne km pehle alarm bajna chahiye
