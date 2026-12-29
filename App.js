@@ -1,21 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View, Pressable, Vibration } from 'react-native';
 import * as Location from 'expo-location';
+import { useAudioPlayer, setAudioModeAsync } from 'expo-audio';
 
-// 1. Destination set karo (Abhi ke liye New Delhi Station ka example hai)
-// Baad mein isko tum apne ghar/hostel ke coordinates se replace karke test karna
+// 1. Apna test destination yahan rakho
 const DESTINATION = {
   name: 'New Delhi Railway Station',
-  latitude: 26.2462,
-  longitude: 82.0552,
+  latitude: 26.2460,
+  longitude: 82.0551,
 };
 
-// Kitne km pehle alarm bajna chahiye
 const TRIGGER_RADIUS_KM = 2.0;
 
-// 2. Haversine Formula: Do GPS points ke beech distance (km mein) nikalne ke liye
 function getDistanceInKm(lat1, lon1, lat2, lon2) {
-  const R = 6371; // Earth ka radius (km)
+  const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const a =
@@ -34,23 +32,34 @@ export default function App() {
   const [alarmActive, setAlarmActive] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
 
+  // Audio player load karo
+  const player = useAudioPlayer(require('./assets/alarm.mp3'));
+
+  // Refs taaki stop dabane ke baad alarm bar-bar restart na ho
+  const isRingingRef = useRef(false);
+  const isDismissedRef = useRef(false);
+
   useEffect(() => {
     let subscription;
 
     async function startTracking() {
-      // User se GPS permission maango
+      // Silent mode mein bhi alarm baje
+   await setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+      });
+
       let { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         setErrorMsg('Location permission denied! Settings se allow karo.');
         return;
       }
 
-      // Live GPS track karna shuru karo
       subscription = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.High,
-          timeInterval: 5000, // Har 5 second mein update
-          distanceInterval: 10, // Ya har 10 meter chalne par update
+          timeInterval: 5000,
+          distanceInterval: 10,
         },
         (loc) => {
           setLocation(loc.coords);
@@ -63,11 +72,17 @@ export default function App() {
           );
           setDistance(dist);
 
-          // Agar destination radius ke andar aa gaye, toh alarm ON karo
-          if (dist <= TRIGGER_RADIUS_KM) {
+          // Radius ke andar aate hi alarm + sound bajao
+          if (
+            dist <= TRIGGER_RADIUS_KM &&
+            !isRingingRef.current &&
+            !isDismissedRef.current
+          ) {
+            isRingingRef.current = true;
             setAlarmActive(true);
-            // Continuous vibration pattern: [wait, vibrate, wait, vibrate]
             Vibration.vibrate([500, 1000, 500, 1000], true);
+            player.loop = true;
+            player.play();
           }
         }
       );
@@ -75,16 +90,20 @@ export default function App() {
 
     startTracking();
 
-    // App band hone par tracking aur vibration rok do
     return () => {
       if (subscription) subscription.remove();
       Vibration.cancel();
+      player.pause();
     };
-  }, []);
+  }, [player]);
 
   const stopAlarm = () => {
+    isRingingRef.current = false;
+    isDismissedRef.current = true;
     setAlarmActive(false);
     Vibration.cancel();
+    player.pause();
+    player.seekTo(0);
   };
 
   return (
@@ -131,7 +150,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   alarmBackground: {
-    backgroundColor: '#b71c1c', // Alarm bajne par screen red ho jayegi
+    backgroundColor: '#b71c1c',
   },
   title: {
     fontSize: 28,
